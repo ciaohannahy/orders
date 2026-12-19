@@ -509,6 +509,37 @@ td {
 }
 .login-error { color: #e53935; font-size: 12px; margin-top: 10px; min-height: 18px; }
 #app { display: none; }
+
+/* ── 商品照片 ── */
+.prod-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.prod-cell .pname { overflow: hidden; text-overflow: ellipsis; }
+.thumb { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; flex: none; cursor: zoom-in; background: #fce4ec; }
+.pcode { font-size: 10px; font-weight: 700; color: #c2185b; background: #fce4ec; border-radius: 6px; padding: 1px 6px; flex: none; }
+.prod-field { position: relative; }
+.suggest {
+  display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20;
+  background: white; border: 1.5px solid #f0d5e0; border-radius: 10px; margin-top: 4px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12); max-height: 260px; overflow-y: auto;
+}
+.suggest.on { display: block; }
+.sug-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; cursor: pointer; font-size: 13px; }
+.sug-item:hover { background: #fff5f8; }
+.sug-item img, .sug-item .noimg { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: #fce4ec; flex: none; }
+.photo-row { display: flex; gap: 12px; align-items: stretch; }
+.photo-box {
+  width: 110px; height: 110px; flex: none; border: 2px dashed #f0d5e0; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font-size: 11px; color: #bbb; cursor: pointer; overflow: hidden; background: #fffafc;
+}
+.photo-box img { width: 100%; height: 100%; object-fit: cover; }
+.photo-box.drag { border-color: #f06292; background: #fce4ec; }
+.photo-side { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.photo-hint { font-size: 12px; color: #999; line-height: 1.5; }
+.photo-hint.err { color: #e53935; }
+.btn-mini { align-self: flex-start; background: #f5f5f5; color: #888; border: none; padding: 5px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; }
+#lightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 2000; align-items: center; justify-content: center; cursor: zoom-out; }
+#lightbox.on { display: flex; }
+#lightbox img { max-width: 92vw; max-height: 88vh; border-radius: 12px; }
 </style>
 </head>
 <body>
@@ -540,6 +571,7 @@ td {
   <div style="display:flex;gap:8px;align-items:center;">
     <button class="btn-add" id="hdr-backup"   onclick="exportData()" style="background:rgba(255,255,255,0.2);font-size:13px;padding:8px 14px;">⬇ 備份</button>
     <label  class="btn-add" id="hdr-import"   style="background:rgba(255,255,255,0.2);font-size:13px;padding:8px 14px;cursor:pointer;">⬆ 匯入<input type="file" accept=".json" onchange="importData(event)" style="display:none"></label>
+    <button class="btn-add" id="hdr-ship" onclick="window.open('ship.html','_blank')" style="background:rgba(255,255,255,0.2);font-size:13px;padding:8px 14px;">🚚 出貨模式</button>
     <button class="btn-add" id="hdr-add-order" onclick="openModal()">＋ 新增訂單</button>
     <button class="btn-add" id="hdr-add-cost"  onclick="openCostModal()" style="display:none;">＋ 新增費用</button>
     <button class="btn-add" onclick="logout()" style="background:rgba(255,255,255,0.15);font-size:13px;padding:8px 14px;">登出</button>
@@ -681,7 +713,21 @@ td {
       <div class="fg"><label>客戶姓名 *</label><input type="text" id="f-customer" placeholder="婷💗"></div>
       <div class="fg"><label>聯絡電話</label><input type="text" id="f-phone" placeholder="0988841617"></div>
       <div class="fg"><label>取貨門市</label><input type="text" id="f-store" placeholder="勝新門市"></div>
-      <div class="fg full"><label>商品名稱 *</label><input type="text" id="f-product" placeholder="小海鷗粉條紋吊帶"></div>
+      <div class="fg full prod-field"><label>商品名稱 *（打字會跳出以前的商品，點一下就帶入照片）</label>
+        <input type="text" id="f-product" placeholder="小海鷗粉條紋吊帶" autocomplete="off" oninput="onProductInput()" onfocus="onProductInput()" onblur="setTimeout(hideSuggest, 200)">
+        <div class="suggest" id="suggest"></div>
+      </div>
+      <div class="fg full"><label>商品照片 <span id="f-code-tag"></span></label>
+        <div class="photo-row">
+          <div class="photo-box" id="photo-box" onclick="document.getElementById('f-file').click()">⌘V 貼上截圖<br>或點這裡選圖</div>
+          <div class="photo-side">
+            <input type="text" id="f-url" placeholder="或貼商品連結，自動抓照片" oninput="onUrlInput()" style="padding:9px 12px;border:1.5px solid #e8e8e8;border-radius:10px;font-size:13px;outline:none;">
+            <div class="photo-hint" id="photo-hint">截圖後直接按 ⌘V，或把圖片拖進來。同一個商品只要放一次，之後選它就自動有照片。</div>
+            <button type="button" class="btn-mini" id="btn-clear-photo" onclick="clearPhoto()" style="display:none;">移除照片</button>
+          </div>
+        </div>
+        <input type="file" id="f-file" accept="image/*" style="display:none" onchange="onFilePick(event)">
+      </div>
       <div class="fg"><label>貨號 / SKU</label><input type="text" id="f-sku" placeholder="BM-001"></div>
       <div class="fg"><label>購買狀態</label>
         <select id="f-bought">
@@ -702,10 +748,12 @@ td {
     </div>
     <div class="modal-footer">
       <button class="btn-cancel" onclick="closeModal()">取消</button>
-      <button class="btn-save" onclick="save()">儲存</button>
+      <button class="btn-save" id="btn-save-order" onclick="save()">儲存</button>
     </div>
   </div>
 </div>
+
+<div id="lightbox" onclick="this.classList.remove('on')"><img id="lightbox-img" alt=""></div>
 
 <!-- ══ 成本 Modal ══ -->
 <div class="overlay" id="cost-overlay" onclick="bgCloseCost(event)">
@@ -763,6 +811,7 @@ function fromRow(r) {
     bought: r.bought || 'no',
     invoiced: r.invoiced || 'no',
     batch: r.batch || '',
+    product_id: r.product_id ?? null,
   };
 }
 
@@ -782,6 +831,7 @@ function toRow(o) {
     bought: o.bought || 'no',
     invoiced: o.invoiced || 'no',
     batch: o.batch || '',
+    product_id: o.product_id ?? null,
   };
 }
 
@@ -802,6 +852,7 @@ async function load() {
     from += PAGE;
   }
   data = allRows.map(fromRow);
+  await loadProducts();
   updateMonthTabs();
   updateStats();
   render();
@@ -886,7 +937,8 @@ function filtered() {
     if (bt && (o.bought || 'no') !== bt) return false;
     if (inv && (o.invoiced || 'no') !== inv) return false;
     if (q) {
-      const txt = [o.customer, o.product, o.phone, o.store, o.note].join('').toLowerCase();
+      const pc = productFor(o);
+      const txt = [o.customer, o.product, o.phone, o.store, o.note, pc ? pc.code : ''].join('').toLowerCase();
       if (!txt.includes(q)) return false;
     }
     return true;
@@ -988,7 +1040,7 @@ function render() {
 
     return `<tr class="${alt}">
       ${groupCells}
-      <td>${o.product || '<span class="empty">—</span>'}</td>
+      <td>${productCell(o)}</td>
       <td>${o.sku || '<span class="empty">—</span>'}</td>
       <td>${fmtMoney(o.cost)}</td>
       <td>${fmtMoney(o.price)}</td>
@@ -1064,6 +1116,7 @@ function openModal(id = null) {
     document.getElementById('f-status').value   = o.status;
     document.getElementById('f-note').value     = o.note;
     document.getElementById('f-batch').value    = o.batch || '';
+    resetPhotoForm(productFor(o));
   } else {
     const today = new Date();
     const ymd = today.toLocaleDateString('sv-SE', {timeZone:'Asia/Taipei'});
@@ -1079,6 +1132,7 @@ function openModal(id = null) {
     document.getElementById('f-status').value   = 'unpaid';
     document.getElementById('f-note').value     = '';
     document.getElementById('f-batch').value    = selectedMonth.startsWith('batch:') ? selectedMonth.slice(6) : '';
+    resetPhotoForm(null);
   }
   document.getElementById('overlay').classList.add('on');
 }
@@ -1099,6 +1153,19 @@ async function save() {
     alert('客戶姓名和商品名稱不能空白！');
     return;
   }
+  const saveBtn = document.getElementById('btn-save-order');
+  if (saveBtn.disabled) return;
+  let productId;
+  saveBtn.disabled = true; saveBtn.textContent = '儲存中…';
+  try {
+    productId = await resolveProduct(product);
+  } catch (err) {
+    console.error(err);
+    alert('⚠️ 照片存不進去：' + (err.message || err) + '\n訂單還沒儲存，可以先移除照片再存。');
+    return;
+  } finally {
+    saveBtn.disabled = false; saveBtn.textContent = '儲存';
+  }
   const row = {
     date:     document.getElementById('f-date').value,
     customer,
@@ -1112,6 +1179,7 @@ async function save() {
     status:   document.getElementById('f-status').value,
     note:     document.getElementById('f-note').value.trim(),
     batch:    document.getElementById('f-batch').value.trim(),
+    product_id: productId,
   };
   if (editId) {
     const targetId = Number(editId);
@@ -1155,6 +1223,276 @@ async function save() {
       }
     }
   }
+}
+
+/* ══════════════ 商品圖庫（照片） ══════════════ */
+let products = [];
+let productsById = {};
+let productsByName = {};
+// 表單裡目前的照片狀態
+let fp = { productId: null, imageUrl: '', blob: null, sourceUrl: '', changed: false, preview: '' };
+
+async function loadProducts() {
+  const { data: rows, error } = await sb.from('products').select('*').order('id').limit(10000);
+  if (error) { console.warn('products 讀取失敗（資料庫還沒設定？）', error); products = []; }
+  else products = rows;
+  productsById = {}; productsByName = {};
+  products.forEach(p => { productsById[p.id] = p; productsByName[p.name] = p; });
+}
+
+// 訂單對應的商品：有連結就用連結，沒有就用「商品名稱完全一樣」去找
+function productFor(o) {
+  if (o.product_id && productsById[o.product_id]) return productsById[o.product_id];
+  return productsByName[o.product] || null;
+}
+
+function escAttr(s) { return String(s || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+function productCell(o) {
+  const p = productFor(o);
+  const name = o.product || '<span class="empty">—</span>';
+  const img = p && p.image_url ? `<img class="thumb" src="${escAttr(p.image_url)}" loading="lazy" onclick="zoom(this.src)" alt="">` : '';
+  const code = p && p.code ? `<span class="pcode">${p.code}</span>` : '';
+  return `<div class="prod-cell">${img}<span class="pname">${name}</span>${code}</div>`;
+}
+
+function zoom(src) {
+  document.getElementById('lightbox-img').src = src;
+  document.getElementById('lightbox').classList.add('on');
+}
+
+/* ── 品牌 & 代碼 ── */
+function detectBrand(url, name) {
+  const t = ((url || '') + ' ' + (name || '')).toLowerCase();
+  if (/brandymelville|brandy|\bbm\b/.test(t)) return 'B';
+  if (/hollister|hollisterco|小海鷗|海鷗/.test(t)) return 'H';
+  if (/victoria|維密|唯蜜|vs\b/.test(t)) return 'V';
+  if (/taobao|tmall|淘寶|天貓/.test(t)) return 'T';
+  return 'X';
+}
+function nextCode(prefix) {
+  let max = 0;
+  products.forEach(p => {
+    const m = (p.code || '').match(/^([A-Z])-(\d+)$/);
+    if (m && m[1] === prefix) max = Math.max(max, parseInt(m[2]));
+  });
+  return `${prefix}-${String(max + 1).padStart(3, '0')}`;
+}
+
+/* ── 表單：照片區 ── */
+function resetPhotoForm(p) {
+  if (fp.preview) URL.revokeObjectURL(fp.preview);
+  fp = { productId: p ? p.id : null, imageUrl: p ? (p.image_url || '') : '', blob: null, sourceUrl: p ? (p.source_url || '') : '', changed: false, preview: '' };
+  document.getElementById('f-url').value = fp.sourceUrl;
+  setHint('截圖後直接按 ⌘V，或把圖片拖進來。同一個商品只要放一次，之後選它就自動有照片。');
+  hideSuggest();
+  renderPhotoBox();
+}
+
+function renderPhotoBox() {
+  const box = document.getElementById('photo-box');
+  const src = fp.preview || fp.imageUrl;
+  box.innerHTML = src ? `<img src="${escAttr(src)}" alt="">` : '⌘V 貼上截圖<br>或點這裡選圖';
+  document.getElementById('btn-clear-photo').style.display = src ? '' : 'none';
+  const p = fp.productId ? productsById[fp.productId] : null;
+  document.getElementById('f-code-tag').innerHTML = p && p.code ? `<span class="pcode">${p.code}</span>` : '';
+}
+
+function setHint(msg, isErr) {
+  const h = document.getElementById('photo-hint');
+  h.textContent = msg;
+  h.classList.toggle('err', !!isErr);
+}
+
+function setPhotoBlob(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  if (fp.preview) URL.revokeObjectURL(fp.preview);
+  fp.blob = file;
+  fp.preview = URL.createObjectURL(file);
+  fp.changed = true;
+  setHint('✓ 照片放好了，按儲存就會上傳');
+  renderPhotoBox();
+}
+
+function clearPhoto() {
+  if (fp.preview) URL.revokeObjectURL(fp.preview);
+  fp.blob = null; fp.preview = ''; fp.imageUrl = ''; fp.changed = true;
+  document.getElementById('f-url').value = ''; fp.sourceUrl = '';
+  renderPhotoBox();
+}
+
+function onFilePick(e) { setPhotoBlob(e.target.files[0]); e.target.value = ''; }
+
+// ⌘V：表單開著時，剪貼簿有圖片就直接放進來
+document.addEventListener('paste', e => {
+  if (!document.getElementById('overlay').classList.contains('on')) return;
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault();
+  setPhotoBlob(item.getAsFile());
+});
+
+// 拖曳圖片
+(() => {
+  const modal = document.querySelector('#overlay .modal');
+  const box = () => document.getElementById('photo-box');
+  modal.addEventListener('dragover', e => { e.preventDefault(); box().classList.add('drag'); });
+  modal.addEventListener('dragleave', e => { if (e.target === modal) box().classList.remove('drag'); });
+  modal.addEventListener('drop', e => {
+    e.preventDefault(); box().classList.remove('drag');
+    const f = [...(e.dataTransfer?.files || [])].find(f => f.type.startsWith('image/'));
+    if (f) setPhotoBlob(f);
+  });
+})();
+
+/* ── 貼網址抓照片 ── */
+let urlTimer = null;
+function onUrlInput() {
+  clearTimeout(urlTimer);
+  const link = document.getElementById('f-url').value.trim();
+  if (!/^https?:\/\//i.test(link)) return;
+  urlTimer = setTimeout(() => grabFromLink(link), 400);
+}
+
+async function grabFromLink(link) {
+  setHint('⏳ 抓照片中…');
+  const r = await fetchProductInfo(link);
+  if (document.getElementById('f-url').value.trim() !== link) return; // 已經換別的網址
+  if (!r || !r.image) {
+    setHint('這個網站不讓我抓照片 😢 請截圖後按 ⌘V 貼上', true);
+    return;
+  }
+  if (fp.preview) URL.revokeObjectURL(fp.preview);
+  fp.blob = null; fp.preview = ''; fp.imageUrl = r.image; fp.sourceUrl = link; fp.changed = true;
+  const nameEl = document.getElementById('f-product');
+  if (!nameEl.value.trim() && r.title) nameEl.value = r.title;
+  setHint('✓ 抓到了' + (r.title ? `：${r.title}` : ''));
+  renderPhotoBox();
+}
+
+async function fetchProductInfo(link) {
+  let u;
+  try { u = new URL(link); } catch { return null; }
+  // Shopify 商店（Brandy 等）：直接讀商品資料，最準，還能抓到選的顏色
+  const m = u.pathname.match(/\/products\/([^/?#]+)/);
+  if (m) {
+    try {
+      const res = await fetch(`${u.origin}/products/${m[1]}.js`);
+      if (res.ok) {
+        const j = await res.json();
+        let img = j.featured_image || (j.images && j.images[0]) || '';
+        const vid = u.searchParams.get('variant');
+        if (vid && j.variants) {
+          const v = j.variants.find(v => String(v.id) === vid);
+          if (v && v.featured_image && v.featured_image.src) img = v.featured_image.src;
+        }
+        if (img.startsWith('//')) img = 'https:' + img;
+        if (img) return { title: j.title, image: img };
+      }
+    } catch (e) { console.warn(e); }
+  }
+  // 其他網站：用 microlink 讀網頁預覽圖（免費一天 50 次）
+  try {
+    const res = await fetch('https://api.microlink.io/?url=' + encodeURIComponent(link));
+    const j = await res.json();
+    if (j.status === 'success' && j.data && j.data.image && j.data.image.url) {
+      return { title: j.data.title || '', image: j.data.image.url };
+    }
+  } catch (e) { console.warn(e); }
+  return null;
+}
+
+/* ── 商品名稱自動帶入 ── */
+function onProductInput() {
+  const val = document.getElementById('f-product').value.trim();
+  // 改了名字 → 跟原本選的商品脫鉤
+  if (fp.productId) {
+    const p = productsById[fp.productId];
+    if (!p || p.name !== val) {
+      const keepOwn = fp.changed; // 自己貼的照片留著
+      fp.productId = null;
+      if (!keepOwn) { fp.imageUrl = ''; fp.sourceUrl = ''; document.getElementById('f-url').value = ''; }
+      renderPhotoBox();
+    }
+  }
+  const box = document.getElementById('suggest');
+  if (!val) { hideSuggest(); return; }
+  const q = val.toLowerCase();
+  const hits = products.filter(p => (p.name || '').toLowerCase().includes(q) || (p.code || '').toLowerCase() === q)
+    .slice(-8).reverse();
+  if (!hits.length || (hits.length === 1 && hits[0].name === val && fp.productId === hits[0].id)) { hideSuggest(); return; }
+  box.innerHTML = hits.map(p => `
+    <div class="sug-item" onmousedown="pickProduct(${p.id})">
+      ${p.image_url ? `<img src="${escAttr(p.image_url)}" alt="">` : '<div class="noimg"></div>'}
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.name}</span>
+      <span class="pcode">${p.code || ''}</span>
+    </div>`).join('');
+  box.classList.add('on');
+}
+
+function hideSuggest() { document.getElementById('suggest').classList.remove('on'); }
+
+function pickProduct(id) {
+  const p = productsById[id];
+  if (!p) return;
+  document.getElementById('f-product').value = p.name;
+  resetPhotoForm(p);
+}
+
+/* ── 儲存時：決定這筆訂單連到哪個商品 ── */
+async function uploadPhoto(file) {
+  const blob = await shrinkImage(file);
+  const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await sb.storage.from('product-images').upload(name, blob, { contentType: 'image/jpeg' });
+  if (error) throw error;
+  return sb.storage.from('product-images').getPublicUrl(name).data.publicUrl;
+}
+
+// 縮小到最長邊 900px，省空間也載得快
+async function shrinkImage(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+}
+
+async function resolveProduct(name) {
+  let imageUrl = fp.imageUrl;
+  if (fp.blob) imageUrl = await uploadPhoto(fp.blob);
+
+  // 1) 有選定商品
+  if (fp.productId && productsById[fp.productId]) {
+    const p = productsById[fp.productId];
+    if (fp.changed && (imageUrl !== (p.image_url || '') || fp.sourceUrl !== (p.source_url || ''))) {
+      const { error } = await sb.from('products').update({ image_url: imageUrl || null, source_url: fp.sourceUrl || null }).eq('id', p.id);
+      if (error) throw error;
+      p.image_url = imageUrl; p.source_url = fp.sourceUrl;
+    }
+    return p.id;
+  }
+  // 2) 名字跟某個商品一模一樣
+  const same = productsByName[name];
+  if (same) {
+    if (fp.changed && imageUrl) {
+      const { error } = await sb.from('products').update({ image_url: imageUrl, source_url: fp.sourceUrl || same.source_url || null }).eq('id', same.id);
+      if (error) throw error;
+      same.image_url = imageUrl;
+    }
+    return same.id;
+  }
+  // 3) 新商品：有照片才建，沒照片就維持原本的純文字訂單
+  if (!imageUrl) return null;
+  const brand = detectBrand(fp.sourceUrl, name);
+  const { data: row, error } = await sb.from('products')
+    .insert({ code: nextCode(brand), name, brand, image_url: imageUrl, source_url: fp.sourceUrl || null })
+    .select().single();
+  if (error) throw error;
+  products.push(row); productsById[row.id] = row; productsByName[row.name] = row;
+  return row.id;
 }
 
 /* ══════════════ 頁面切換 ══════════════ */

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>出貨清單</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', sans-serif; background: #fdf6f8; color: #333; }
+.header { background: linear-gradient(135deg, #f48fb1, #f06292); color: #fff; padding: 16px 18px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 12px rgba(240,98,146,0.25); }
+.header h1 { font-size: 18px; }
+.header .sub { font-size: 12px; opacity: 0.85; margin-top: 2px; }
+.bar { display: flex; gap: 8px; padding: 12px 14px 0; flex-wrap: wrap; align-items: center; }
+.seg { display: flex; background: #fff; border: 1.5px solid #f0d5e0; border-radius: 22px; overflow: hidden; }
+.seg button { border: none; background: none; padding: 8px 16px; font-size: 13px; font-weight: 600; color: #bbb; cursor: pointer; }
+.seg button.on { background: #f06292; color: #fff; }
+.chip { border: 1.5px solid #f0d5e0; background: #fff; border-radius: 22px; padding: 7px 14px; font-size: 13px; color: #999; cursor: pointer; user-select: none; }
+.chip.on { border-color: #f06292; color: #e91e63; font-weight: 600; }
+.search { flex: 1; min-width: 0; width: 100%; padding: 9px 14px; border: 1.5px solid #f0d5e0; border-radius: 22px; font-size: 14px; outline: none; }
+.wrap { padding: 12px 14px 60px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; align-items: start; }
+.card { background: #fff; border-radius: 16px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); overflow: hidden; }
+.card-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; background: #fff5f8; border-bottom: 1px solid #fce4ec; }
+.card-hd .who { font-size: 16px; font-weight: 700; }
+.card-hd .where { font-size: 12px; color: #999; margin-top: 2px; }
+.card-hd .cnt { font-size: 12px; color: #c2185b; background: #fce4ec; border-radius: 12px; padding: 3px 10px; white-space: nowrap; }
+.btn-all { border: none; background: #f06292; color: #fff; border-radius: 10px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.item { display: flex; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #fdf0f4; align-items: center; }
+.item:last-child { border-bottom: none; }
+.item.done { opacity: 0.4; }
+.item.done .pname { text-decoration: line-through; }
+.pic { width: 84px; height: 84px; border-radius: 12px; object-fit: cover; background: #fce4ec; flex: none; cursor: zoom-in; }
+.nopic { width: 84px; height: 84px; border-radius: 12px; background: #f5f5f5; flex: none; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #ccc; text-align: center; }
+.info { flex: 1; min-width: 0; }
+.code { display: inline-block; font-size: 13px; font-weight: 800; color: #c2185b; background: #fce4ec; border-radius: 6px; padding: 1px 8px; margin-bottom: 4px; letter-spacing: 0.5px; }
+.pname { font-size: 14px; font-weight: 600; line-height: 1.4; }
+.note { font-size: 13px; color: #e65100; margin-top: 3px; }
+.meta { font-size: 11px; color: #aaa; margin-top: 3px; }
+.check { width: 30px; height: 30px; flex: none; accent-color: #43a047; cursor: pointer; }
+.prod-hd { display: flex; gap: 12px; padding: 12px 14px; align-items: center; border-bottom: 1px solid #fce4ec; background: #fff5f8; }
+.prod-hd .pic, .prod-hd .nopic { width: 110px; height: 110px; }
+.empty { text-align: center; color: #bbb; padding: 60px 20px; font-size: 15px; grid-column: 1 / -1; line-height: 1.8; }
+#lightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 100; align-items: center; justify-content: center; }
+#lightbox.on { display: flex; }
+#lightbox img { max-width: 94vw; max-height: 90vh; border-radius: 12px; }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 18px; border-radius: 20px; font-size: 13px; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.toast.on { opacity: 0.92; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📦 出貨清單</h1>
+  <div class="sub" id="sub">載入中…</div>
+</div>
+
+<div class="bar">
+  <div class="seg">
+    <button id="v-cust" class="on" onclick="setView('cust')">依客人</button>
+    <button id="v-prod" onclick="setView('prod')">依商品</button>
+  </div>
+  <span class="chip" id="c-bought" onclick="toggleBoughtOnly()">只看已購買</span>
+  <input class="search" id="q" placeholder="🔍 搜尋名字、商品、代碼" oninput="render()">
+</div>
+
+<div class="wrap" id="list"></div>
+
+<div id="lightbox" onclick="this.classList.remove('on')"><img id="lb-img" alt=""></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = 'https://hvjqipwvoaaqipdgelbu.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh2anFpcHd2b2FhcWlwZGdlbGJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5MDk4NTcsImV4cCI6MjA5MjQ4NTg1N30.UNLVPrYA4I1mmBjhRW7H_Jww3CeHm4-xxlxrMCx45rM';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+
+// 通行碼：從 Hannah 給的連結（#k=...）拿，存在這台手機，下次直接開就好
+const hk = new URLSearchParams(location.hash.slice(1)).get('k');
+if (hk) { localStorage.setItem('shipKey', hk); history.replaceState(null, '', location.pathname); }
+const KEY = localStorage.getItem('shipKey');
+
+let rows = [];
+let view = 'cust';
+let boughtOnly = localStorage.getItem('shipBoughtOnly') === '1';
+document.getElementById('c-bought').classList.toggle('on', boughtOnly);
+
+function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fmtDate(d) { if (!d) return ''; const [y, m, dd] = d.slice(0, 10).split('-'); return `${+m}/${+dd}`; }
+
+async function load() {
+  if (!KEY) {
+    document.getElementById('sub').textContent = '';
+    document.getElementById('list').innerHTML = '<div class="empty">請用 Hannah 傳給你的連結打開這個頁面 🙏</div>';
+    return;
+  }
+  const { data, error } = await sb.rpc('ship_list', { k: KEY });
+  if (error) {
+    console.error(error);
+    document.getElementById('sub').textContent = '';
+    document.getElementById('list').innerHTML = '<div class="empty">讀取失敗 😢<br>可能是連結過期了，請跟 Hannah 要新的連結</div>';
+    return;
+  }
+  rows = data.map(r => ({ ...r, done: false }));
+  render();
+}
+
+function visible() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  return rows.filter(r => {
+    if (boughtOnly && r.bought !== 'yes') return false;
+    if (q && ![r.customer, r.product, r.product_code, r.store, r.note, r.item_code].join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function pic(r) {
+  return r.image_url
+    ? `<img class="pic" src="${esc(r.image_url)}" loading="lazy" onclick="zoom(this.src)" alt="">`
+    : `<div class="nopic">沒有照片</div>`;
+}
+
+function itemRow(r, showWho) {
+  const top = showWho
+    ? `<div class="pname">${esc(r.customer)}</div><div class="meta">${esc(r.store || '')}${r.batch ? ' · ' + esc(r.batch) : ''} · ${fmtDate(r.date)}</div>`
+    : `${r.product_code ? `<div class="code">${esc(r.product_code)}</div>` : ''}<div class="pname">${esc(r.product)}</div>`;
+  return `<div class="item ${r.done ? 'done' : ''}">
+    ${showWho ? '' : pic(r)}
+    <div class="info">
+      ${top}
+      ${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}
+      ${!showWho && r.item_code ? `<div class="meta">單號 ${esc(r.item_code)}</div>` : ''}
+      ${!showWho ? `<div class="meta">${fmtDate(r.date)} 下單${r.bought === 'yes' ? '' : ' · ⚠️ 還沒標已購買'}</div>` : ''}
+    </div>
+    <input type="checkbox" class="check" ${r.done ? 'checked' : ''} onchange="mark(${r.id}, this.checked)" title="已出貨">
+  </div>`;
+}
+
+function render() {
+  const list = visible();
+  const left = rows.filter(r => !r.done).length;
+  document.getElementById('sub').textContent = `還有 ${left} 件待出貨 · 打包好就打勾`;
+  const el = document.getElementById('list');
+  if (!list.length) {
+    el.innerHTML = `<div class="empty">${rows.length ? '沒有符合的商品' : '目前沒有要出貨的訂單 🎉'}</div>`;
+    return;
+  }
+  const groups = new Map();
+  if (view === 'cust') {
+    list.forEach(r => {
+      const k = r.customer + '||' + (r.store || '');
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(r);
+    });
+    el.innerHTML = [...groups.values()].map(g => {
+      const left = g.filter(r => !r.done).length;
+      const ids = g.map(r => r.id).join(',');
+      return `<div class="card">
+        <div class="card-hd">
+          <div><div class="who">${esc(g[0].customer)}</div><div class="where">📍 ${esc(g[0].store || '沒填門市')}</div></div>
+          ${left ? `<button class="btn-all" onclick="markMany([${ids}])">整包出貨 ✓</button>` : '<span class="cnt">✓ 完成</span>'}
+        </div>
+        ${g.map(r => itemRow(r, false)).join('')}
+      </div>`;
+    }).join('');
+  } else {
+    list.forEach(r => {
+      const k = r.product_code || ('name:' + r.product);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(r);
+    });
+    el.innerHTML = [...groups.values()].map(g => {
+      const r0 = g[0];
+      return `<div class="card">
+        <div class="prod-hd">
+          ${pic(r0)}
+          <div class="info">
+            ${r0.product_code ? `<div class="code">${esc(r0.product_code)}</div>` : ''}
+            <div class="pname">${esc(r0.product)}</div>
+            <div class="meta" style="font-size:13px;color:#c2185b;margin-top:6px;">共 ${g.length} 件</div>
+          </div>
+        </div>
+        ${g.map(r => itemRow(r, true)).join('')}
+      </div>`;
+    }).join('');
+  }
+}
+
+function setView(v) {
+  view = v;
+  document.getElementById('v-cust').classList.toggle('on', v === 'cust');
+  document.getElementById('v-prod').classList.toggle('on', v === 'prod');
+  render();
+}
+
+function toggleBoughtOnly() {
+  boughtOnly = !boughtOnly;
+  localStorage.setItem('shipBoughtOnly', boughtOnly ? '1' : '0');
+  document.getElementById('c-bought').classList.toggle('on', boughtOnly);
+  render();
+}
+
+async function mark(id, shipped) {
+  const r = rows.find(x => x.id === id);
+  if (!r) return;
+  r.done = shipped;
+  render();
+  const { error } = await sb.rpc('ship_mark', { k: KEY, order_id: id, shipped });
+  if (error) {
+    console.error(error);
+    r.done = !shipped;
+    render();
+    toast('⚠️ 沒存到，請再勾一次');
+  } else {
+    toast(shipped ? `✓ ${r.customer}：${r.product} 已出貨` : '已取消出貨');
+  }
+}
+
+async function markMany(ids) {
+  for (const id of ids) {
+    const r = rows.find(x => x.id === id);
+    if (r && !r.done) await mark(id, true);
+  }
+}
+
+function zoom(src) {
+  document.getElementById('lb-img').src = src;
+  document.getElementById('lightbox').classList.add('on');
+}
+
+let tt;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 1800);
+}
+
+load();
+</script>
+</body>
+</html>
