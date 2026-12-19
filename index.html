@@ -199,6 +199,7 @@ td {
   transition: all 0.2s;
 }
 .tag-unpaid:hover { background: #ffe0b2; }
+.tag-packed { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; background: #e0f2f1; color: #00695c; cursor: pointer; user-select: none; }
 .tag-bought {
   display: inline-block;
   padding: 3px 10px;
@@ -812,6 +813,7 @@ function fromRow(r) {
     invoiced: r.invoiced || 'no',
     batch: r.batch || '',
     product_id: r.product_id ?? null,
+    packed: r.packed || 'no',
   };
 }
 
@@ -1021,7 +1023,9 @@ function render() {
 
     const badge = o.status === 'paid'
       ? `<span class="tag-paid" onclick="toggleStatus(${o.id})">✓ 已出貨</span>`
-      : `<span class="tag-unpaid" onclick="toggleStatus(${o.id})">待出貨</span>`;
+      : o.packed === 'yes'
+        ? `<span class="tag-packed" onclick="toggleStatus(${o.id})" title="小幫手已包好，等開賣場">📦 已包好</span>`
+        : `<span class="tag-unpaid" onclick="toggleStatus(${o.id})">待出貨</span>`;
 
     const invoiceBadge = (o.invoiced === 'yes')
       ? `<span class="tag-invoiced" onclick="toggleInvoice(${o.id})">✓ 已開發票</span>`
