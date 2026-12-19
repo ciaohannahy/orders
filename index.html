@@ -1091,7 +1091,7 @@ async function toggleStatus(id) {
   o.status = o.status === 'paid' ? 'unpaid' : 'paid';
   updateStats();
   render();
-  await sb.from('orders').update({ status: o.status }).eq('id', id);
+  await sb.from('orders').update({ status: o.status, shipped_at: o.status === 'paid' ? new Date().toISOString() : null }).eq('id', id);
 }
 
 async function del(id) {
