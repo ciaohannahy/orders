@@ -78,6 +78,8 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSe
 const hk = new URLSearchParams(location.hash.slice(1)).get('k');
 if (hk) { localStorage.setItem('shipKey', hk); history.replaceState(null, '', location.pathname); }
 const KEY = localStorage.getItem('shipKey');
+// 在已打開的頁面上貼鑰匙連結時，瀏覽器不會重新載入 → 自己重新整理
+window.addEventListener('hashchange', () => location.reload());
 
 let rows = [];
 let view = 'cust';
@@ -136,6 +138,7 @@ function itemRow(r, showWho) {
 }
 
 function render() {
+  if (!KEY) return;
   const list = visible();
   const left = rows.filter(r => !r.done).length;
   document.getElementById('sub').textContent = `還有 ${left} 件待出貨 · 打包好就打勾`;
