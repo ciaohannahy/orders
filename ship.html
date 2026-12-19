@@ -39,6 +39,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', sans-serif
 .badge { font-size: 12px; font-weight: 700; border-radius: 10px; padding: 3px 9px; white-space: nowrap; }
 .badge.ok { background: #e8f5e9; color: #2e7d32; }
 .badge.wait { background: #fff3e0; color: #e65100; }
+.who[data-name], .who-link { cursor: pointer; }
+.who .more { color: #f06292; font-weight: 700; }
+.other { margin-top: 6px; font-size: 12px; font-weight: 700; color: #1565c0; background: #e3f2fd; border-radius: 8px; padding: 4px 8px; cursor: pointer; display: inline-block; }
+.focus-hd { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 16px; padding: 12px 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+.focus-hd .who { font-size: 17px; font-weight: 700; }
+.focus-hd .where { font-size: 12px; color: #999; margin-top: 2px; }
+.back { border: none; background: #fce4ec; color: #c2185b; border-radius: 10px; padding: 8px 12px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .wrap { padding: 12px 14px 60px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; align-items: start; }
 .card { background: #fff; border-radius: 16px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); overflow: hidden; }
 .card-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; background: #fff5f8; border-bottom: 1px solid #fce4ec; }
@@ -111,6 +118,7 @@ window.addEventListener('hashchange', () => location.reload());
 
 let rows = [];
 let view = 'cust';
+let focus = null; // 點客人名字 → 只看這位客人的所有商品（不分月份）
 let stage = localStorage.getItem('shipStage') === 'ready' ? 'ready' : 'pack'; // pack = 待包貨、ready = 已包好・待寄
 let month = localStorage.getItem('shipMonth'); // null = 還沒選過 → 自動選最新月份
 let boughtOnly = localStorage.getItem('shipBoughtOnly') === '1';
@@ -140,6 +148,7 @@ async function load() {
 
 function visible() {
   const q = document.getElementById('q').value.trim().toLowerCase();
+  if (focus) return rows.filter(r => r.customer === focus);
   return rows.filter(r => {
     if (stage === 'pack' ? !r.inPack : r.inPack) return false;
     if (stage === 'pack' && boughtOnly && r.bought !== 'yes') return false;
@@ -156,7 +165,8 @@ function pic(r) {
 }
 
 function actionFor(r) {
-  if (stage === 'pack') {
+  const mode = focus ? (isPacked(r) || r.done ? 'ready' : 'pack') : stage;
+  if (mode === 'pack') {
     return isPacked(r)
       ? `<button class="act on" onclick="pack(${r.id}, false)">✓ 包好了</button>`
       : `<button class="act" onclick="pack(${r.id}, true)">包好</button>`;
@@ -168,9 +178,9 @@ function actionFor(r) {
 }
 
 function itemRow(r, showWho) {
-  const faded = stage === 'pack' ? isPacked(r) : (r.done || !isPacked(r));
+  const faded = focus ? r.done : (stage === 'pack' ? isPacked(r) : (r.done || !isPacked(r)));
   const top = showWho
-    ? `<div class="pname">${esc(r.customer)}</div><div class="meta">${esc(r.store || '')}${r.batch ? ' · ' + esc(r.batch) : ''} · ${fmtDate(r.date)}</div>`
+    ? `<div class="pname who-link" data-name="${esc(r.customer)}" onclick="openCustomer(this.dataset.name)">${esc(r.customer)} ›</div><div class="meta">${esc(r.store || '')}${r.batch ? ' · ' + esc(r.batch) : ''} · ${fmtDate(r.date)}</div>`
     : `${r.product_code ? `<div class="code">${esc(r.product_code)}</div>` : ''}<div class="pname">${esc(r.product)}</div>`;
   return `<div class="item ${faded ? 'done' : ''}">
     ${showWho ? '' : pic(r)}
@@ -225,6 +235,50 @@ function linkify(text) {
   return esc(text).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">🔗 連結</a>`);
 }
 
+// 這位客人在「目前畫面以外」還有幾件（其他月份、或另一區）→ 提醒合併
+function otherHint(name, shown) {
+  const ids = new Set(shown.map(r => r.id));
+  const others = rows.filter(r => r.customer === name && !r.done && !ids.has(r.id));
+  if (!others.length) return '';
+  const label = stage === 'pack' ? '其他月份／已包好' : '還沒包';
+  const months = [...new Set(others.map(r => fmtMonth(r.date)))].join('、');
+  return `<div class="other" data-name="${esc(name)}" onclick="openCustomer(this.dataset.name)">📅 ${label}還有 ${others.length} 件（${months}）→ 點我看全部</div>`;
+}
+
+function fmtMonth(d) { return d ? `${+d.slice(5, 7)}月` : ''; }
+
+function openCustomer(name) {
+  focus = name;
+  render();
+  window.scrollTo(0, 0);
+}
+
+function closeCustomer() {
+  focus = null;
+  setStage(stage);
+}
+
+function renderFocus() {
+  const list = visible().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const todo = list.filter(r => !isPacked(r) && !r.done);
+  const ready = list.filter(r => isPacked(r) || r.done);
+  const store = (list.find(r => r.store) || {}).store;
+  const section = (title, items, btn) => items.length ? `<div class="card">
+      <div class="card-hd"><div class="who" style="font-size:14px;">${title}</div>${btn}</div>
+      ${items.map(r => itemRow(r, false)).join('')}
+    </div>` : '';
+  const todoIds = todo.map(r => r.id).join(',');
+  const readyIds = ready.filter(r => !r.done).map(r => r.id).join(',');
+  document.getElementById('list').innerHTML = `
+    <div class="focus-hd">
+      <button class="back" onclick="closeCustomer()">‹ 返回</button>
+      <div><div class="who">${esc(focus)} 的所有商品</div><div class="where">📍 ${esc(store || '沒填門市')} · 不分日期，共 ${list.filter(r => !r.done).length} 件</div></div>
+    </div>
+    ${section(`📦 還沒包（${todo.length}）`, todo, todo.length ? `<button class="btn-all" onclick="packMany([${todoIds}])">全部包好 ✓</button>` : '')}
+    ${section(`✅ 已包好（${ready.filter(r => !r.done).length}）`, ready, readyIds ? (todo.length ? '<span class="badge wait">⏸ 先收著</span>' : `<button class="btn-all" onclick="markMany([${readyIds}])">整包出貨 ✓</button>`) : '')}
+    ${list.length ? '' : '<div class="empty">這位客人沒有待出貨的商品</div>'}`;
+}
+
 function render() {
   if (!KEY) return;
   const nPack = rows.filter(r => !r.done && !isPacked(r)).length;
@@ -233,10 +287,12 @@ function render() {
   document.getElementById('s-pack').innerHTML = `📦 待包貨<span class="n">${nPack}</span>`;
   document.getElementById('s-ready').innerHTML = `✅ 已包好・待寄<span class="n">${nReady}</span>`;
   const packOnly = stage === 'pack';
+  document.querySelector('.bar').style.display = focus ? 'none' : '';
   document.querySelector('.seg').style.display = packOnly ? '' : 'none';
   document.getElementById('c-bought').style.display = packOnly ? '' : 'none';
-  document.getElementById('tabs').style.display = packOnly ? '' : 'none';
-  if (packOnly) renderTabs();
+  document.getElementById('tabs').style.display = packOnly && !focus ? '' : 'none';
+  if (packOnly && !focus) renderTabs();
+  if (focus) { renderFocus(); return; }
 
   const list = visible();
   const el = document.getElementById('list');
@@ -265,7 +321,7 @@ function render() {
       }
       return `<div class="card">
         <div class="card-hd">
-          <div><div class="who">${esc(name)}</div><div class="where">📍 ${esc(store || '沒填門市')}</div></div>
+          <div><div class="who" data-name="${esc(name)}" onclick="openCustomer(this.dataset.name)">${esc(name)} <span class="more">›</span></div><div class="where">📍 ${esc(store || '沒填門市')}</div>${otherHint(name, g)}</div>
           ${right}
         </div>
         ${g.map(r => itemRow(r, false)).join('')}
@@ -295,6 +351,7 @@ function render() {
 }
 
 function setStage(s) {
+  focus = null;
   stage = s;
   localStorage.setItem('shipStage', s);
   // 換區時，剛剛按過的商品才真正搬家；已出貨的就拿掉
